@@ -14,3 +14,6 @@ Coffre-fort de mots de passe chiffré, bilan de sécurité et détecteur d'arnaq
 - Limites : code non audité par un tiers ; ne protège pas d'un appareil infecté, d'une extension malveillante ou d'un hébergement compromis ; pas de remplissage automatique, de synchronisation, d'antivirus ni d'alerte quand l'application est fermée.
 
 Police : Schibsted Grotesk (SIL OFL, voir `font-LICENSE.txt`).
+
+## Version Android (APK)
+`apk.json` décrit la version Android autonome : tous les fichiers sont embarqués, sans dépendance à ce dépôt. Augmenter `versionCode` à chaque version. La clé de signature ne doit jamais être déposée ici.

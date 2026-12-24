@@ -1,0 +1,5 @@
+{
+  "name": "Vigie", "id": "io.github.mao7676.vigie", "web": ".",
+  "files": ["index.html", "style.css", "core.js", "app.js", "font.woff2", "font-LICENSE.txt", "icon-192.png", "manifest.webmanifest"],
+  "icon": "icon-512.png", "background": "#0b4a4f", "versionCode": 1, "versionName": "1.0", "secure": true
+}

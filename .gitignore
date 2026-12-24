@@ -1,2 +1,5 @@
 *.csv
 *sauvegarde*.json
+*.apk
+*.p12
+cle-signature*

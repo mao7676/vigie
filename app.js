@@ -1,6 +1,7 @@
 /* Vigie – interface. Tout texte passe par textContent : aucune donnée n'est interprétée comme du HTML. */
 'use strict';
 {
+  const native = window.AndroidApp; // présent uniquement dans la version APK
   const KEY = 'vigie.vault', PREF = 'vigie.pref';
   const $ = id => document.getElementById(id), app = $('app'), dlg = $('dlg');
   const h = (tag, p = {}, ...kids) => {
@@ -43,6 +44,7 @@
   dlg.addEventListener('close', () => { clearInterval(timer); dlg.replaceChildren(); });
   let clipT;
   async function copy(text, what) {
+    if (native) { native.copy(text, 30); return toast(`${what} : copié. Effacement dans 30 s.`); }
     try { await navigator.clipboard.writeText(text); } catch { return toast('Copie refusée par le navigateur. Affichez la valeur et copiez-la à la main.'); }
     toast(`${what} : copié. Effacement dans 30 s.`);
     clearTimeout(clipT);
@@ -347,6 +349,7 @@
   async function backup() {
     await saving;
     const text = JSON.stringify(file), d = new Date(), name = `vigie-sauvegarde-${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}.json`;
+    if (native) return native.saveFile(name, 'application/json', btoa(text)); // JSON en base64 : ASCII seulement
     try {
       if (window.claude?.use) {
         const dl = await window.claude.use('downloads'); if (!dl) throw 0;
@@ -397,12 +400,18 @@
     const s = h('select', { id: 'autolock', onchange: e => { pref.lock = +e.target.value; try { write(PREF, pref); } catch {} } }, [[1, '1 minute'], [5, '5 minutes'], [15, '15 minutes'], [60, '1 heure']].map(([v, t]) => h('option', { value: v }, t))); s.value = pref.lock;
     return [h('h1', {}, 'Options'),
       h('section', {}, h('h2', {}, 'Verrouillage'), field('Verrouiller après une inactivité de', s), h('div', { class: 'row' }, btn('Verrouiller maintenant', () => lock(), 'main'), !demo && btn('Changer le mot de passe maître', changeMaster))),
-      !demo && h('section', {}, h('h2', {}, 'Sauvegarde'), h('p', { class: 'mute' }, 'Le coffre n’existe que dans ce navigateur : effacer ses données l’efface aussi. La sauvegarde reste chiffrée avec votre mot de passe maître.'), h('div', { class: 'row' }, btn('Télécharger une sauvegarde', backup, 'main'), btn('Restaurer', restore))),
+      !demo && h('section', {}, h('h2', {}, 'Sauvegarde'), h('p', { class: 'mute' }, (native ? 'Le coffre n’existe que dans cette application : la désinstaller l’efface aussi.' : 'Le coffre n’existe que dans ce navigateur : effacer ses données l’efface aussi.') + ' La sauvegarde reste chiffrée avec votre mot de passe maître.'), h('div', { class: 'row' }, btn('Télécharger une sauvegarde', backup, 'main'), btn('Restaurer', restore))),
       h('section', {}, h('h2', {}, 'Importer'), h('p', { class: 'mute' }, 'Fichier CSV exporté depuis Chrome, Edge, Firefox ou Bitwarden.'), h('div', { class: 'row' }, btn('Choisir un fichier CSV', importCsv))),
       h('section', {}, h('h2', {}, 'Comment vos données sont protégées'), h('p', {}, 'Chiffrement AES-256-GCM, clé dérivée par PBKDF2 (600 000 tours). La vérification des fuites n’envoie que les 5 premiers caractères d’une empreinte, jamais le mot de passe. Le suivi des e-mails envoie l’adresse à XposedOrNot, seulement si vous l’ajoutez. Vigie ne protège pas un appareil déjà infecté.')),
       !demo && h('section', {}, h('h2', {}, 'Zone sensible'), h('div', { class: 'row' }, btn('Effacer le coffre', wipe, 'bad')))];
   }
 
+  window.onAndroidBack = () => { // touche Retour de la version APK
+    if (dlg.open) { closeDlg(); return true; }
+    if (data && view !== 'home') { go('home'); return true; }
+    return false;
+  };
+
   gate();
-  if (!window.claude && 'serviceWorker' in navigator && location.protocol.startsWith('http')) navigator.serviceWorker.register('sw.js').catch(() => {});
+  if (!native && !window.claude && 'serviceWorker' in navigator && location.protocol.startsWith('http')) navigator.serviceWorker.register('sw.js').catch(() => {});
 }
