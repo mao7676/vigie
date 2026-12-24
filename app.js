@@ -29,6 +29,9 @@
   let key = null, data = null, demo = false, view = 'home', query = '', kind = 'all', last = Date.now(), timer = 0, scamText = '', saving = Promise.resolve(), busy = false, breachMsg = '', mailBusy = '', mailMsg = '';
   let gen = { length: 20, lower: true, upper: true, digit: true, symbol: true, clear: false };
 
+  // Suggestions et remplissage du clavier coupés : sur Android, ils peuvent remplacer la première lettre tapée.
+  const PLAIN = { autocomplete: 'off', autocapitalize: 'none', autocorrect: 'off', spellcheck: 'false' };
+
   /* ---- messages ---- */
   let toastT;
   function toast(text, action, fn) {
@@ -209,7 +212,7 @@
     emails().push(m); persist(); render(); if (!demo) checkMails([m]); return '';
   }
   function mail() {
-    const inp = h('input', { id: 'm-mail', type: 'email', autocomplete: 'email', placeholder: 'vous@exemple.fr', 'aria-label': 'Adresse e-mail à suivre' }), err = h('p', { class: 'err', role: 'alert' });
+    const inp = h('input', { id: 'm-mail', type: 'text', inputmode: 'email', ...PLAIN, placeholder: 'vous@exemple.fr', 'aria-label': 'Adresse e-mail à suivre' }), err = h('p', { class: 'err', role: 'alert' });
     const found = [...new Set(data.items.map(i => (i.user || '').trim().toLowerCase()).filter(Core.isEmail))].filter(e => !emails().some(m => m.email === e)).slice(0, 5);
     const leak = (m, b) => {
       const done = m.done.includes(b.name), mine = data.items.find(i => { try { const u = new URL(i.url).hostname; return b.domain && (u === b.domain || u.endsWith('.' + b.domain)); } catch { return false; } });
@@ -261,7 +264,7 @@
     const sel = h('select', { id: 'kind', 'aria-label': 'Type', onchange: e => { kind = e.target.value; fill(); } }, [['all', 'Tout'], ['login', 'Identifiants'], ['card', 'Cartes'], ['note', 'Notes']].map(([v, t]) => h('option', { value: v }, t)));
     sel.value = kind; sel.style.width = 'auto';
     return [h('div', { class: 'row' }, h('h1', { class: 'grow' }, 'Coffre'), btn('Ajouter', () => edit(), 'main')),
-      h('div', { class: 'row nowrap' }, h('input', { id: 'search', type: 'search', placeholder: 'Rechercher', 'aria-label': 'Rechercher', value: query, oninput: e => { query = e.target.value; fill(); } }), sel), list, none];
+      h('div', { class: 'row nowrap' }, h('input', { id: 'search', type: 'search', ...PLAIN, placeholder: 'Rechercher', 'aria-label': 'Rechercher', value: query, oninput: e => { query = e.target.value; fill(); } }), sel), list, none];
   }
   function show(i) {
     const line = (t, v, secret) => {
@@ -288,7 +291,7 @@
   function edit(i, preset) {
     clearInterval(timer);
     const d = { type: 'login', ...preset, ...i }, inp = {}, err = h('p', { class: 'err', role: 'alert' }), body = h('div', { class: 'stack' });
-    const I = (k, label, p = {}) => field(label, inp[k] = h('input', { id: 'e-' + k, autocomplete: 'off', autocapitalize: 'none', spellcheck: 'false', value: d[k] || '', ...p }));
+    const I = (k, label, p = {}) => field(label, inp[k] = h('input', { id: 'e-' + k, ...PLAIN, value: d[k] || '', ...p }));
     const keep = () => { for (const k in inp) d[k] = inp[k].value; };
     const draw = () => {
       for (const k in inp) delete inp[k];
