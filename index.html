@@ -1,0 +1,37 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self' data:; manifest-src 'self'; worker-src 'self'; connect-src 'self' https://api.pwnedpasswords.com https://api.xposedornot.com; base-uri 'none'; form-action 'none'">
+<title>Vigie mots de passe</title>
+<meta name="claude:search" content="Coffre-fort de mots de passe chiffré, en français. On y range identifiants, cartes et notes, on génère des mots de passe, on repère ceux qui sont faibles ou réutilisés, on suit les fuites de ses adresses e-mail et on analyse un message suspect. Aspect sarcelle et corail avec un phare. Gestionnaire de mots de passe, password manager, anti-arnaque.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<meta name="theme-color" content="#0b4a4f">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<svg width="0" height="0" class="off" aria-hidden="true"><symbol id="phare" viewBox="0 0 320 400" preserveAspectRatio="xMidYMax meet" overflow="visible">
+  <path d="M160 92 -200 10V190Z" fill="#ffd9a0" opacity=".28"/><path d="M160 92 520 10V190Z" fill="#ffd9a0" opacity=".28"/>
+  <path d="M-200 318Q-60 286 60 318T320 312T540 318V400H-200Z" fill="#17666b"/>
+  <path d="M70 352Q92 306 160 304T252 352Z" fill="#062f33"/>
+  <path d="M132 128H188L204 312H116Z" fill="#fff"/><path d="M166 128H188L204 312H172Z" fill="#cfe0df"/>
+  <path d="M128.500 168H191.500L195 208H125Z" fill="#ff6a4d"/><path d="M121.500 248H198.500L202 288H118Z" fill="#ff6a4d"/>
+  <path d="M168.500 168H191.500L195 208H169.300Z" fill="#d94b30"/><path d="M170.300 248H198.500L202 288H171.300Z" fill="#d94b30"/>
+  <rect x="122" y="118" width="76" height="12" rx="3" fill="#062f33"/><rect x="138" y="74" width="44" height="44" fill="#ffc46b"/>
+  <path d="M149 74V118M160 74V118M171 74V118" stroke="#062f33" stroke-width="3"/><circle cx="160" cy="95" r="10" fill="#fff"/>
+  <path d="M130 76Q160 34 190 76Z" fill="#ff6a4d"/><path d="M160 48V32" stroke="#062f33" stroke-width="4"/>
+  <path d="M152 312V286Q160 274 168 286V312Z" fill="#062f33"/>
+  <path d="M-200 356Q-110 330 -20 356T160 356T340 356T540 356V400H-200Z" fill="#0f585d"/>
+</symbol></svg>
+<div id="app"></div>
+<dialog id="dlg" aria-labelledby="dlg-t"></dialog>
+<div id="toast" role="status" aria-live="polite"></div>
+<noscript>Vigie a besoin de JavaScript pour chiffrer vos données sur cet appareil.</noscript>
+<script src="core.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
