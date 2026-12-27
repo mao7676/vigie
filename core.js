@@ -52,8 +52,22 @@ globalThis.Core = (() => {
   }
   // Nouveau mot de passe maître ET nouvelle clé : une ancienne sauvegarde n'ouvre pas les futures données.
   async function rekey(file, oldPw, newPw) {
-    const { data } = await open(file, oldPw);
-    return create(newPw, data);
+    const { data } = await open(file, oldPw), next = await create(newPw, data);
+    await open(next.file, newPw); // relecture avant de remplacer quoi que ce soit
+    return next;
+  }
+
+  // Relit le coffre enregistré avec la clé en mémoire : vrai s'il est intact.
+  async function intact(file, key) {
+    try { check(file); JSON.parse(dec.decode(await unseal(key, file.data, 'vigie-data-1'))); return true; } catch { return false; }
+  }
+  // Essais réels sur l'appareil, avec un coffre jetable.
+  async function selfTest() {
+    const pw = generate(), secret = generate(), { file } = await create(pw, { secret }), txt = JSON.stringify(file);
+    const refuses = async (f, p) => { try { await open(f, p); return false; } catch { return true; } };
+    const bad = JSON.parse(txt); bad.data.ct = (bad.data.ct[0] === 'A' ? 'B' : 'A') + bad.data.ct.slice(1);
+    return { opens: (await open(file, pw)).data.secret === secret, hidden: !txt.includes(secret) && !txt.includes(pw),
+      wrong: await refuses(file, pw + 'x'), tamper: await refuses(bad, pw), random: new Set(Array.from({ length: 200 }, () => generate())).size === 200 };
   }
 
   /* ---- Générateur ---- */
@@ -88,6 +102,8 @@ globalThis.Core = (() => {
       }
     }
     rest = rest.replace(/(19|20)\d\d/g, () => { bits += 6; return ''; });
+    // Un mot ou une phrase se devine bien plus vite que des lettres au hasard : environ 2,4 bits par lettre.
+    rest = rest.replace(/[\p{Lu}]?[\p{Ll}]{4,}/gu, w => { bits += new Set(w).size < 3 ? 4 : w.length * 2.4; return ''; });
     const pool = (/[a-z]/.test(rest) && 26) + (/[A-Z]/.test(rest) && 26) + (/\d/.test(rest) && 10) + (/[^a-zA-Z0-9]/.test(rest) && 20);
     let n = 0;
     for (let i = 0; i < rest.length; i++) {
@@ -252,5 +268,5 @@ globalThis.Core = (() => {
     });
   }
 
-  return { create, save, open, rekey, generate, strength, breachCount, isEmail, emailBreaches, parseTotp, totp, audit, scam, csv };
+  return { create, save, open, rekey, intact, selfTest, generate, strength, breachCount, isEmail, emailBreaches, parseTotp, totp, audit, scam, csv };
 })();

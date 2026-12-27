@@ -26,7 +26,7 @@
   const uid = () => crypto.randomUUID ? crypto.randomUUID() : [...crypto.getRandomValues(new Uint8Array(16))].join('');
 
   let file = read(KEY), pref = { lock: 5, ...read(PREF) };
-  let key = null, data = null, demo = false, view = 'home', query = '', kind = 'all', last = Date.now(), timer = 0, scamText = '', saving = Promise.resolve(), busy = false, breachMsg = '', mailBusy = '', mailMsg = '';
+  let session = null, data = null, hiddenAt = 0, mailDraft = '', demo = false, view = 'home', query = '', kind = 'all', last = Date.now(), timer = 0, scamText = '', saving = Promise.resolve(), busy = false, breachMsg = '', mailBusy = '', mailMsg = '';
   let gen = { length: 20, lower: true, upper: true, digit: true, symbol: true, clear: false };
 
   // Suggestions et remplissage du clavier coupés : sur Android, ils peuvent remplacer la première lettre tapée.
@@ -55,24 +55,25 @@
   }
 
   /* ---- enregistrement ---- */
+  // Toute écriture du coffre passe par cette file, une à la fois : deux écritures croisées pourraient le rendre illisible.
+  function queue(fn) { const r = saving.then(fn); saving = r.catch(() => {}); return r; }
   function persist() {
     if (demo) return Promise.resolve();
-    const snap = structuredClone(data), k = key;
-    saving = saving.then(async () => {
-      if (!file) return;
-      const next = await Core.save(file, k, snap);
+    const snap = structuredClone(data), s = session;
+    return queue(async () => {
+      if (!file || s.dead) return; // coffre effacé ou remplacé entre-temps
+      const next = await Core.save(file, s.key, snap); // clé lue maintenant : elle a pu changer dans la file
       write(KEY, next); file = next;
     }).catch(() => toast("Enregistrement impossible : l'espace de stockage est plein ou bloqué. Faites une sauvegarde."));
-    return saving;
   }
   function lock(msg) {
-    key = data = null; demo = false; mailMsg = ''; mailBusy = ''; query = ''; scamText = ''; breachMsg = ''; view = 'home';
+    session = data = null; demo = false; mailDraft = ''; mailMsg = ''; mailBusy = ''; query = ''; scamText = ''; breachMsg = ''; view = 'home';
     closeDlg(); $('toast').className = ''; gate(msg);
   }
-  const idle = () => { if (data && pref.lock && Date.now() - last > pref.lock * 60000) { lock('Coffre verrouillé après inactivité.'); return true; } };
+  const idle = () => { if (data && (Date.now() - last > pref.lock * 60000 || (hiddenAt && Date.now() - hiddenAt > 60000))) { lock('Coffre verrouillé après inactivité.'); return true; } };
   for (const e of ['pointerdown', 'keydown']) addEventListener(e, ev => { if (idle()) { ev.preventDefault(); ev.stopPropagation(); } last = Date.now(); }, true);
   setInterval(idle, 5000);
-  document.addEventListener('visibilitychange', idle);
+  document.addEventListener('visibilitychange', () => { if (document.hidden) hiddenAt = Date.now(); else { idle(); hiddenAt = 0; } });
   addEventListener('storage', e => { // un autre onglet a modifié le coffre : repartir de sa version
     if (e.key !== KEY && e.key !== null) return;
     file = read(KEY); if (data && !demo) lock('Coffre modifié dans un autre onglet. Déverrouillez-le de nouveau.'); else if (!data) gate();
@@ -95,9 +96,9 @@
         try {
           if (isNew) {
             const d = { items: [] }, r = await Core.create(pw.value, d);
-            write(KEY, r.file); file = r.file; key = r.key; data = d;
+            write(KEY, r.file); file = r.file; session = { key: r.key }; data = d;
             navigator.storage?.persist?.().catch(() => {});
-          } else { const r = await Core.open(file, pw.value); key = r.key; data = r.data; }
+          } else { await saving; const r = await Core.open(file, pw.value); session = { key: r.key }; data = r.data; }
           last = Date.now(); render(); autoMail();
         } catch (x) {
           err.textContent = x.message === 'password' ? 'Mot de passe incorrect.' : x.message === 'format' ? 'Coffre endommagé. Restaurez une sauvegarde.' : "Impossible d'enregistrer ou de chiffrer sur cet appareil. Ouvrez Vigie en https, hors navigation privée.";
@@ -133,9 +134,11 @@
   const VIEWS = { home, mail, vault, gen: generator, scam, set: settings };
   function render() {
     if (!data) return gate();
+    const act = document.activeElement, id = act?.id, at = act?.selectionStart; // garder la saisie en cours
     app.replaceChildren(h('div', { class: 'shell' },
       h('nav', { 'aria-label': 'Principal' }, h('b', {}, 'Vigie'), NAV.map(([id, t, d]) => h('button', { type: 'button', 'aria-current': view === id && 'page', onclick: () => go(id) }, icon(d), t))),
       h('main', { class: 'stack' }, demo && h('div', { class: 'demo row' }, h('span', { class: 'grow' }, 'Exemples fictifs, rien n’est enregistré.'), btn('Créer mon coffre', () => lock())), VIEWS[view]())));
+    if (id && !dlg.open && $(id)) { $(id).focus(); try { if (at != null) $(id).setSelectionRange(at, at); } catch {} }
   }
   const go = v => { view = v; render(); scrollTo(0, 0); };
 
@@ -201,7 +204,9 @@
     if (data !== mine) return;
     mailBusy = ''; if (done) persist();
     mailMsg = err === 'limit' ? 'Limite gratuite atteinte (25 vérifications par heure). Réessayez plus tard.' : err ? 'Vérification impossible : le service XposedOrNot est injoignable depuis cette page. Utilisez les sites ci-dessous.' : fresh ? `${fresh} nouvelle(s) fuite(s) depuis la dernière vérification.` : 'Vérification terminée.';
+    const rest = err ? [] : emails().filter(m => !m.at && !list.includes(m)); // adresses ajoutées pendant la vérification
     if (view === 'mail') render(); else if (fresh) toast(mailMsg, 'Voir', () => go('mail'));
+    if (rest.length) checkMails(rest);
   }
   function autoMail() { if (!demo && data.autoMail) checkMails(emails().filter(m => Date.now() - (m.at || 0) > 864e5)); }
   function addMail(v) {
@@ -209,10 +214,10 @@
     if (!Core.isEmail(v)) return 'Adresse e-mail invalide.';
     if (emails().some(m => m.email === v)) return 'Cette adresse est déjà suivie.';
     const m = { email: v, at: 0, known: [], done: [], list: [] };
-    emails().push(m); persist(); render(); if (!demo) checkMails([m]); return '';
+    emails().push(m); mailDraft = ''; persist(); render(); if (!demo) checkMails([m]); return '';
   }
   function mail() {
-    const inp = h('input', { id: 'm-mail', type: 'text', inputmode: 'email', ...PLAIN, placeholder: 'vous@exemple.fr', 'aria-label': 'Adresse e-mail à suivre' }), err = h('p', { class: 'err', role: 'alert' });
+    const inp = h('input', { id: 'm-mail', type: 'text', inputmode: 'email', ...PLAIN, value: mailDraft, oninput: e => { mailDraft = e.target.value; }, placeholder: 'vous@exemple.fr', 'aria-label': 'Adresse e-mail à suivre' }), err = h('p', { class: 'err', role: 'alert' });
     const found = [...new Set(data.items.map(i => (i.user || '').trim().toLowerCase()).filter(Core.isEmail))].filter(e => !emails().some(m => m.email === e)).slice(0, 5);
     const leak = (m, b) => {
       const done = m.done.includes(b.name), mine = data.items.find(i => { try { const u = new URL(i.url).hostname; return b.domain && (u === b.domain || u.endsWith('.' + b.domain)); } catch { return false; } });
@@ -369,14 +374,14 @@
       const pw = h('input', { id: 'r-pw', type: 'password', autocomplete: 'off' }), err = h('p', { class: 'err', role: 'alert' });
       dialog('Restaurer la sauvegarde', file && h('p', {}, 'Elle remplacera entièrement le coffre présent sur cet appareil.'), h('form', { class: 'stack', onsubmit: async e => {
         e.preventDefault(); err.textContent = '';
-        try { const r = await Core.open(f, pw.value); if (!Array.isArray(r.data.items)) throw new Error('format'); await saving; write(KEY, f); file = f; key = r.key; data = r.data; demo = false; last = Date.now(); closeDlg(); go('home'); toast('Coffre restauré.'); }
+        try { const r = await Core.open(f, pw.value); if (!Array.isArray(r.data.items)) throw new Error('format'); await queue(() => { write(KEY, f); if (session) session.dead = true; file = f; session = { key: r.key }; }); data = r.data; demo = false; last = Date.now(); closeDlg(); go('home'); toast('Coffre restauré.'); }
         catch (x) { err.textContent = x.message === 'password' ? 'Mot de passe incorrect pour cette sauvegarde.' : 'Sauvegarde illisible ou stockage indisponible.'; }
       } }, field('Mot de passe maître de la sauvegarde', pw), err, h('div', { class: 'row' }, h('button', { class: 'main' }, 'Restaurer'), btn('Annuler', closeDlg))));
     });
   }
   function importCsv() {
     pick('.csv,text/csv', text => {
-      if (!data) return;
+      if (!data) return toast('Coffre verrouillé entre-temps. Déverrouillez-le et recommencez.');
       let r; try { r = Core.csv(text); } catch { return toast('Fichier non reconnu : il faut une colonne « password ».'); }
       const has = new Set(data.items.map(i => JSON.stringify([i.url, i.user, i.password]))), fresh = r.filter(i => !has.has(JSON.stringify([i.url, i.user, i.password])));
       for (const i of fresh) data.items.push({ ...i, id: uid(), type: 'login', changed: Date.now() });
@@ -392,20 +397,42 @@
       if (b.value.length < 12 || Core.strength(b.value).level < 3) return err.textContent = 'Le nouveau doit être plus solide (12 caractères au moins).';
       if (b.value !== c.value) return err.textContent = 'Les deux saisies sont différentes.';
       ok.disabled = true;
-      try { await saving; const r = await Core.rekey(file, a.value, b.value); write(KEY, r.file); file = r.file; if (data) key = r.key; closeDlg(); toast('Mot de passe maître changé. Refaites une sauvegarde.'); }
+      const s = session;
+      try { await queue(async () => { const r = await Core.rekey(file, a.value, b.value); write(KEY, r.file); file = r.file; s.key = r.key; }); closeDlg(); toast('Mot de passe maître changé. Refaites une sauvegarde.'); }
       catch (x) { ok.disabled = false; err.textContent = x.message === 'password' ? 'Mot de passe actuel incorrect.' : 'Changement impossible, rien n’a été modifié.'; }
     } }, field('Actuel', a), field('Nouveau', b), m.el, field('Répétez le nouveau', c), err, h('div', { class: 'row' }, ok, btn('Annuler', closeDlg))));
   }
   function wipe() {
-    dialog('Effacer le coffre ?', h('p', {}, 'Tous les éléments de cet appareil seront supprimés. Sans sauvegarde, ils seront perdus.'), h('div', { class: 'row' }, btn('Effacer définitivement', async () => { await saving; localStorage.removeItem(KEY); file = null; lock('Coffre effacé.'); }, 'bad'), btn('Annuler', closeDlg)));
+    dialog('Effacer le coffre ?', h('p', {}, 'Tous les éléments de cet appareil seront supprimés. Sans sauvegarde, ils seront perdus.'), h('div', { class: 'row' }, btn('Effacer définitivement', async () => { await queue(() => { localStorage.removeItem(KEY); file = null; if (session) session.dead = true; }); lock('Coffre effacé.'); }, 'bad'), btn('Annuler', closeDlg)));
+  }
+  async function diagnose() {
+    const out = h('ul', { class: 'steps' }), end = h('p', { role: 'status' }, 'Essais en cours…'), log = [];
+    const add = (ok, t) => { log.push(`${ok === null ? 'INFO' : ok ? 'OK' : 'ÉCHEC'} ${t}`); out.append(h('li', { class: ok === false && 'tag' }, (ok === null ? '' : ok ? 'OK : ' : 'Échec : ') + t)); return ok; };
+    dialog('Autodiagnostic', out, end, h('div', { class: 'row' }, btn('Copier le rapport', () => copy(log.join('\n'), 'Rapport')), btn('Fermer', closeDlg)));
+    add(isSecureContext, 'environnement protégé');
+    add(null, `${native ? 'Application Android' : 'Navigateur'}, moteur Chrome ${(navigator.userAgent.match(/Chrome\/(\d+)/) || [])[1] || 'inconnu'}`);
+    try {
+      const t = await Core.selfTest();
+      add(t.opens, 'un coffre d’essai s’ouvre avec le bon mot de passe'); add(t.wrong, 'un mauvais mot de passe est refusé');
+      add(t.tamper, 'un coffre modifié est refusé'); add(t.hidden, 'rien n’est lisible sans le mot de passe'); add(t.random, 'les mots de passe créés sont tous différents');
+    } catch { add(false, 'chiffrement indisponible'); }
+    if (data && !demo) {
+      await saving; const raw = Object.keys(localStorage).map(k => localStorage[k]).join('\n');
+      const words = [...data.items.flatMap(i => [i.password, i.user, i.number, i.note, i.otp]), ...emails().map(m => m.email)].filter(x => x && x.length > 5);
+      add(await Core.intact(read(KEY), session.key), 'votre coffre enregistré est intact');
+      add(!words.some(w => raw.includes(w)), 'aucune de vos données n’est enregistrée en clair');
+    }
+    try { add(await Core.breachCount('password') > 0, 'service de fuites de mots de passe joignable'); } catch { add(null, 'Service de fuites injoignable (pas de réseau ?)'); }
+    const bad = log.filter(x => x.startsWith('ÉCHEC')).length;
+    end.textContent = bad ? `${bad} essai(s) en échec. Copiez le rapport : il ne contient aucune donnée personnelle.` : 'Tous les essais sont réussis.';
   }
   function settings() {
     const s = h('select', { id: 'autolock', onchange: e => { pref.lock = +e.target.value; try { write(PREF, pref); } catch {} } }, [[1, '1 minute'], [5, '5 minutes'], [15, '15 minutes'], [60, '1 heure']].map(([v, t]) => h('option', { value: v }, t))); s.value = pref.lock;
     return [h('h1', {}, 'Options'),
-      h('section', {}, h('h2', {}, 'Verrouillage'), field('Verrouiller après une inactivité de', s), h('div', { class: 'row' }, btn('Verrouiller maintenant', () => lock(), 'main'), !demo && btn('Changer le mot de passe maître', changeMaster))),
+      h('section', {}, h('h2', {}, 'Verrouillage'), field('Verrouiller après une inactivité de', s), h('p', { class: 'mute' }, 'Et toujours après 1 minute en arrière-plan.'), h('div', { class: 'row' }, btn('Verrouiller maintenant', () => lock(), 'main'), !demo && btn('Changer le mot de passe maître', changeMaster))),
       !demo && h('section', {}, h('h2', {}, 'Sauvegarde'), h('p', { class: 'mute' }, (native ? 'Le coffre n’existe que dans cette application : la désinstaller l’efface aussi.' : 'Le coffre n’existe que dans ce navigateur : effacer ses données l’efface aussi.') + ' La sauvegarde reste chiffrée avec votre mot de passe maître.'), h('div', { class: 'row' }, btn('Télécharger une sauvegarde', backup, 'main'), btn('Restaurer', restore))),
       h('section', {}, h('h2', {}, 'Importer'), h('p', { class: 'mute' }, 'Fichier CSV exporté depuis Chrome, Edge, Firefox ou Bitwarden.'), h('div', { class: 'row' }, btn('Choisir un fichier CSV', importCsv))),
-      h('section', {}, h('h2', {}, 'Comment vos données sont protégées'), h('p', {}, 'Chiffrement AES-256-GCM, clé dérivée par PBKDF2 (600 000 tours). La vérification des fuites n’envoie que les 5 premiers caractères d’une empreinte, jamais le mot de passe. Le suivi des e-mails envoie l’adresse à XposedOrNot, seulement si vous l’ajoutez. Vigie ne protège pas un appareil déjà infecté.')),
+      h('section', {}, h('h2', {}, 'Comment vos données sont protégées'), h('p', {}, 'Chiffrement AES-256-GCM, clé dérivée par PBKDF2 (600 000 tours). La vérification des fuites n’envoie que les 5 premiers caractères d’une empreinte, jamais le mot de passe. Le suivi des e-mails envoie l’adresse à XposedOrNot, seulement si vous l’ajoutez. Vigie ne protège pas un appareil déjà infecté.'), h('div', { class: 'row' }, btn('Lancer l’autodiagnostic', diagnose))),
       !demo && h('section', {}, h('h2', {}, 'Zone sensible'), h('div', { class: 'row' }, btn('Effacer le coffre', wipe, 'bad')))];
   }
 

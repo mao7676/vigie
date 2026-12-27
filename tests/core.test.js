@@ -18,6 +18,11 @@ test('changement du mot de passe maître', async () => {
   await assert.rejects(C.open(b.file, 'ancien'));
   assert.equal((await C.open(b.file, 'nouveau')).data.x, 1);
 });
+test('autodiagnostic et intégrité', async () => {
+  assert.deepEqual(await C.selfTest(), { opens: true, hidden: true, wrong: true, tamper: true, random: true });
+  const a = await C.create('x', {}), b = await C.create('x', {});
+  assert(await C.intact(a.file, a.key)); assert(!await C.intact(a.file, b.key)); assert(!await C.intact(null, a.key));
+});
 test('générateur', () => {
   for (let i = 0; i < 300; i++) {
     const p = C.generate({ length: 12, clear: true });
@@ -27,7 +32,7 @@ test('générateur', () => {
   assert.match(C.generate({ length: 6, lower: false, upper: false, symbol: false }), /^\d{6}$/);
 });
 test('solidité', () => {
-  for (const p of ['azerty123', 'Password2024!', '11111111111111', 'abcdefghijkl', 'M0tdepasse', 'Soleil2023'])
+  for (const p of ['azerty123', 'Password2024!', '11111111111111', 'abcdefghijkl', 'M0tdepasse', 'Soleil2023', 'monchienrex', 'Jaimelesvacances'])
     assert(C.strength(p).level < 3, p + ' ' + C.strength(p).bits);
   for (let i = 0; i < 200; i++) assert(C.strength(C.generate({ length: 20 })).level >= 3);
 });
